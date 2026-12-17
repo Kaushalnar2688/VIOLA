@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Viola Physics: Finger Placement</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 650px;
+        margin: 40px auto;
+        padding: 0 20px;
+        color: #2c221e;
+        background: #faf6f0;
+      }
+      .string-buttons {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      button {
+        padding: 8px 16px;
+        font-size: 16px;
+        border: 2px solid #6b3e26;
+        background: white;
+        color: #6b3e26;
+        cursor: pointer;
+        font-weight: bold;
+      }
+      button.active, button:hover {
+        background: #6b3e26;
+        color: white;
+      }
+      .fingerboard {
+        position: relative;
+        width: 100%;
+        height: 60px;
+        background: #231f20; /* ebony fingerboard */
+        margin: 24px 0;
+        display: flex;
+        align-items: center;
+      }
+      .string-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: #888;
+      }
+      .vibrating-part {
+        position: absolute;
+        right: 0;
+        height: 5px;
+        background: #f0c05a; /* glowing active part of the string */
+        box-shadow: 0 0 8px #f0c05a;
+      }
+      .finger {
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        background: #e05a47;
+        border: 3px solid white;
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+      .labels {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #666;
+        margin-top: -16px;
+        margin-bottom: 20px;
+      }
+      input[type="range"] {
+        width: 100%;
+      }
+      .stats {
+        background: #efe7dc;
+        padding: 16px;
+        margin-top: 20px;
+      }
+      #verdict {
+        color: #8c3b1c;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>How does a viola change pitch?</h1>
+    <p>Pick a string, slide your finger down the fingerboard, and hit Play.</p>
+
+    <div class="string-buttons">
+      <button class="active" data-freq="130.81" data-name="C3">C String</button>
+      <button data-freq="196.00" data-name="G3">G String</button>
+      <button data-freq="293.66" data-name="D4">D String</button>
+      <button data-freq="440.00" data-name="A4">A String</button>
+    </div>
+
+    <input type="range" id="fingerPos" min="0" max="60" value="0" step="0.5">
+
+    <div class="fingerboard">
+      <div class="string-line"></div>
+      <div class="vibrating-part" id="vibratingPart" style="width: 100%;"></div>
+      <div class="finger" id="finger" style="left: 0%;"></div>
+    </div>
+    <div class="labels">
+      <span>Nut (Open String)</span>
+      <span>Halfway (Octave!)</span>
+      <span>Bridge →</span>
+    </div>
+
+    <button id="playBtn">Play Note</button>
+
+    <div class="stats">
+      <p>Finger position: <strong><span id="posLabel">0</span>%</strong> down the string</p>
+      <p>Vibrating length remaining: <strong><span id="lenLabel">100</span>%</strong></p>
+      <p>Frequency: <strong><span id="freqLabel">130.8</span> Hz</strong> (<span id="noteLabel">C3</span>)</p>
+      <h2 id="verdict">Open string — full length vibrating!</h2>
+    </div>
+
+    <script>
+      const slider = document.getElementById("fingerPos");
+      const finger = document.getElementById("finger");
+      const vibratingPart = document.getElementById("vibratingPart");
+      const posLabel = document.getElementById("posLabel");
+      const lenLabel = document.getElementById("lenLabel");
+      const freqLabel = document.getElementById("freqLabel");
+      const noteLabel = document.getElementById("noteLabel");
+      const verdict = document.getElementById("verdict");
+      const playBtn = document.getElementById("playBtn");
+      const stringBtns = document.querySelectorAll(".string-buttons button");
+
+      let baseFreq = 130.81; // C3 default
+      let currentFreq = baseFreq;
+
+      const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+      function freqToNote(freq) {
+        const semitones = Math.round(12 * Math.log2(freq / 440)) + 69;
+        const octave = Math.floor(semitones / 12) - 1;
+        return noteNames[semitones % 12] + octave;
+      }
+
+      function update() {
+        const pos = Number(slider.value);
+        const remaining = 100 - pos;
+        currentFreq = baseFreq / (remaining / 100);
+
+        finger.style.left = pos + "%";
+        vibratingPart.style.width = remaining + "%";
+        posLabel.textContent = pos;
+        lenLabel.textContent = remaining.toFixed(1);
+        freqLabel.textContent = currentFreq.toFixed(1);
+        noteLabel.textContent = freqToNote(currentFreq);
+
+        if (pos === 0) {
+          verdict.textContent = "Open string — full length vibrating!";
+        } else if (pos >= 49.5 && pos <= 50.5) {
+          verdict.textContent = "Exact octave! Half the string = double the frequency.";
+        } else if (pos > 50.5) {
+          verdict.textContent = "Higher than an octave — you're in thumb/high position!";
+        } else {
+          verdict.textContent = "Shorter string = faster vibration = higher pitch.";
+        }
+      }
+
+      stringBtns.forEach(btn => {
+        btn.addEventListener("click", () => {
+          stringBtns.forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          baseFreq = Number(btn.dataset.freq);
+          update();
+        });
+      });
+
+      slider.addEventListener("input", update);
+
+      // Simple Web Audio synth so you can hear the note
+      let audioCtx;
+      playBtn.addEventListener("click", () => {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth"; // sounds a bit closer to a bowed string than a sine wave
+        osc.frequency.setValueAtTime(currentFreq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.0);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 1.0);
+      });
+
+      update();
+    </script>
+  </body>
+</html>
